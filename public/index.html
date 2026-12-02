@@ -25,6 +25,7 @@
   .item-row { border: 1px dashed #ccc; border-radius: 8px; padding: 10px; margin-bottom: 10px; position: relative; }
   .item-row .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .remove-row { position: absolute; top: 6px; right: 6px; background: #d9534f; color: #fff; border: none; border-radius: 50%; width: 26px; height: 26px; font-size: 14px; }
+  .duplicate-row { position: absolute; top: 6px; right: 38px; background: #5b8dd9; color: #fff; border: none; border-radius: 50%; width: 26px; height: 26px; font-size: 14px; }
   .add-row, .submit-btn { padding: 12px; font-size: 15px; border-radius: 8px; border: none; }
   .add-row { background: #eee; color: #333; }
   .submit-btn { background: #d98c1f; color: #fff; font-weight: bold; }
@@ -98,6 +99,7 @@
 
   <template id="item-template">
     <div class="item-row">
+      <button type="button" class="duplicate-row" title="この明細を複製して追加">⧉</button>
       <button type="button" class="remove-row">×</button>
       <label>ご利用日</label>
       <input type="date" name="items[__IDX__][visitDate]">
@@ -137,7 +139,23 @@
       liveTotalEl.textContent = "¥" + total.toLocaleString("ja-JP");
     }
 
-    function addRow() {
+    function getRowValues(row) {
+      const values = {};
+      row.querySelectorAll("input").forEach((input) => {
+        const match = input.name.match(/\[([a-zA-Z]+)\]$/);
+        if (match) values[match[1]] = input.value;
+      });
+      return values;
+    }
+
+    function setRowValues(row, values) {
+      Object.entries(values).forEach(([key, val]) => {
+        const input = row.querySelector(`input[name$="[${key}]"]`);
+        if (input) input.value = val;
+      });
+    }
+
+    function addRow(initialValues) {
       const html = template.innerHTML.replaceAll("__IDX__", String(idx));
       const wrapper = document.createElement("div");
       wrapper.innerHTML = html;
@@ -146,10 +164,15 @@
         if (itemsContainer.children.length > 1) row.remove();
         updateLiveTotal();
       });
+      row.querySelector(".duplicate-row").addEventListener("click", () => {
+        addRow(getRowValues(row));
+        updateLiveTotal();
+      });
       row.querySelector('input[type="date"]').value = today;
       row.querySelectorAll('input[type="number"]').forEach((input) => {
         input.addEventListener("input", updateLiveTotal);
       });
+      if (initialValues) setRowValues(row, initialValues);
       itemsContainer.appendChild(row);
       idx++;
     }
