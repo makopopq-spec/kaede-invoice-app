@@ -84,6 +84,12 @@
     </fieldset>
 
     <fieldset>
+      <legend>割引(任意)</legend>
+      <label>割引額(明細の合計から差し引きます)</label>
+      <input type="number" name="discount" id="discount" inputmode="numeric">
+    </fieldset>
+
+    <fieldset>
       <legend>備考(任意)</legend>
       <textarea name="note" rows="3" placeholder="任意"></textarea>
     </fieldset>
@@ -117,8 +123,6 @@
       </div>
       <label>その他費用(あれば)</label>
       <input type="number" name="items[__IDX__][other]" inputmode="numeric">
-      <label>割引額(あれば)</label>
-      <input type="number" name="items[__IDX__][discount]" inputmode="numeric">
     </div>
   </template>
 
@@ -130,14 +134,17 @@
     const today = new Date().toISOString().slice(0, 10);
 
     const liveTotalEl = document.getElementById("liveTotal");
+    const discountInput = document.getElementById("discount");
     function updateLiveTotal() {
       let total = 0;
       itemsContainer.querySelectorAll(".item-row").forEach((row) => {
         const num = (name) => Number(row.querySelector(`input[name$="[${name}]"]`)?.value) || 0;
-        total += num("fare") + num("equipment") + num("care") + num("etc") + num("other") - num("discount");
+        total += num("fare") + num("equipment") + num("care") + num("etc") + num("other");
       });
+      total -= Number(discountInput.value) || 0;
       liveTotalEl.textContent = "¥" + total.toLocaleString("ja-JP");
     }
+    discountInput.addEventListener("input", updateLiveTotal);
 
     function getRowValues(row) {
       const values = {};

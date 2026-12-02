@@ -61,7 +61,7 @@ function normalizeItems(rawItems) {
     .filter((item) => {
       if (!item) return false;
       const hasText = item.date || item.detail;
-      const hasAmount = ["fare", "equipment", "care", "etc", "other", "discount"].some((k) => Number(item[k]) > 0);
+      const hasAmount = ["fare", "equipment", "care", "etc", "other"].some((k) => Number(item[k]) > 0);
       return hasText || hasAmount;
     });
 }
@@ -89,6 +89,7 @@ app.post("/generate", async (req, res) => {
       validUntil: body.type === "quote" ? body.dueDate || "" : "",
       description: body.type === "receipt" ? body.description || "" : "",
       items,
+      discount: Number(body.discount) || 0,
       note: body.note || "",
     };
 
