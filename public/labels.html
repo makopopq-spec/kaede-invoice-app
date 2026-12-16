@@ -30,7 +30,7 @@
   .zip-row { display: flex; gap: 8px; align-items: center; }
   .zip-row input { flex: 0 1 160px; }
   .err { color: #b94a1f; font-size: 13px; margin: 6px 0 0; white-space: pre-wrap; }
-  .warn { background: #fff4e0; border: 1px solid #e8c48a; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-bottom: 12px; }
+  .warn { white-space: pre-wrap; background: #fff4e0; border: 1px solid #e8c48a; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-bottom: 12px; }
   #list { list-style: none; margin: 0; padding: 0; }
   #list li { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-top: 1px solid #eee; }
   #list li:first-child { border-top: 0; }
@@ -38,6 +38,7 @@
   #list input[type=checkbox] { width: 22px; height: 22px; flex: none; }
   #list .who { flex: 1; min-width: 0; }
   #list .who b { display: block; font-size: 15px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: normal; color: #8a5a12; background: #fdeed6; border-radius: 4px; padding: 1px 5px; vertical-align: middle; }
   #list .who small { display: block; font-size: 12px; color: #777; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #list .copies { display: flex; align-items: center; gap: 4px; font-size: 13px; flex: none; }
   #list .copies input { width: 56px; padding: 6px; text-align: right; }
@@ -169,7 +170,16 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const fmtZip = (c) => { const d = String(c || "").replace(/[^0-9]/g, ""); return d.length === 7 ? d.slice(0, 3) + "-" + d.slice(3) : String(c || "").trim(); };
 
-  let addresses = [];
+  // 宛先帳はGoogleドライブに保存する。ドライブにつながらないときは、この端末(ブラウザ)に
+  // 一時保存しておき、次にドライブにつながったとき自動で送る。
+  const CACHE_KEY = "labelAddressBook.cache"; // 最後にドライブから読めた宛先帳
+  const PENDING_KEY = "labelAddressBook.pending"; // まだドライブに送れていない追加・変更
+  const readLS = (k) => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch (e) { return []; } };
+  const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+  let serverList = readLS(CACHE_KEY);
+  let pending = readLS(PENDING_KEY); // { id: "local-…", serverId?: 既存宛先の変更なら元のid, …項目 }
+  let addresses = []; // 画面に出す宛先(serverListにpendingを重ねたもの)
   let copies = {}; // id → 枚数
   let sender = null;
   let editing = null; // "new" or id
@@ -187,10 +197,62 @@
   const disp = (a) => [a.companyName, a.department, a.name].filter(Boolean).join(" ");
 
   async function api(method, url, body) {
-    const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
-    const data = await res.json().catch(() => ({ ok: false, error: "通信エラー" }));
-    if (!data.ok) throw new Error(data.error || "エラーが発生しました");
+    let res;
+    try {
+      res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    } catch (e) {
+      throw Object.assign(new Error("通信エラーが発生しました"), { status: 0 });
+    }
+    const data = await res.json().catch(() => ({ ok: false, error: "通信エラーが発生しました" }));
+    if (!data.ok) throw Object.assign(new Error(data.error || "エラーが発生しました"), { status: res.status });
     return data;
+  }
+  // 入力内容の誤り(400)以外は「ドライブにつながらない」とみなして端末に保存する
+  const isOffline = (err) => err.status !== 400 && err.status !== 404;
+
+  const displayId = (p) => p.serverId || p.id;
+  function rebuild() {
+    const overrides = new Map(pending.filter((p) => p.serverId).map((p) => [p.serverId, p]));
+    addresses = [
+      ...serverList.map((a) => (overrides.has(a.id) ? { ...a, ...overrides.get(a.id), id: a.id, local: true } : a)),
+      ...pending.filter((p) => !p.serverId).map((p) => ({ ...p, local: true })),
+    ];
+  }
+  function setServerList(list) { serverList = list; writeLS(CACHE_KEY, list); }
+  function setPending(list) { pending = list; writeLS(PENDING_KEY, list); }
+
+  function validate(v) {
+    if (!v.address1) return "住所を入力してください。";
+    if (!v.companyName && !v.department && !v.name) return "会社・施設名、部署名、お名前のいずれかを入力してください。";
+    return "";
+  }
+
+  // 端末に保存してある追加・変更をドライブへ送る。送れたものから端末の分を消す。
+  async function syncPending() {
+    for (const p of [...pending]) {
+      const { id, serverId, local, ...fields } = p;
+      try {
+        if (serverId) {
+          const { address } = await api("PUT", `/api/addresses/${encodeURIComponent(serverId)}`, fields);
+          setServerList(serverList.map((a) => (a.id === address.id ? address : a)));
+        } else {
+          const { address } = await api("POST", "/api/addresses", fields);
+          setServerList([...serverList, address]);
+          if (copies[id]) { copies[address.id] = copies[id]; delete copies[id]; }
+        }
+        setPending(pending.filter((x) => x.id !== id));
+      } catch (err) {
+        if (isOffline(err)) return false; // まだつながらない。残りは次回
+        setPending(pending.filter((x) => x.id !== id)); // 元の宛先が消えている等、送れないものは捨てる
+      }
+    }
+    return true;
+  }
+
+  function showWarn(text) { $("loadWarn").hidden = !text; $("loadWarn").textContent = text || ""; }
+  function offlineWarn() {
+    showWarn("Googleドライブにつながらないため、この端末に保存した宛先帳を表示しています。\n" +
+      "このあいだに追加・変更した宛先は「この端末のみ」と表示され、ドライブにつながったときに自動で保存されます。");
   }
 
   function renderList() {
@@ -202,7 +264,7 @@
           const n = copies[a.id] || 0;
           return `<li class="${n > 0 ? "on" : ""}">
             <input type="checkbox" data-chk="${esc(a.id)}" ${n > 0 ? "checked" : ""} aria-label="印刷する">
-            <div class="who"><b>${esc(disp(a))}</b>
+            <div class="who"><b>${esc(disp(a))}${a.local ? ' <span class="tag">この端末のみ</span>' : ""}</b>
               <small>${a.postalCode ? "〒" + esc(a.postalCode) + " " : ""}${esc(a.address1)} ${esc(a.address2)}</small>
               ${a.note ? `<small>${esc(a.note)}</small>` : ""}</div>
             <label class="copies"><input type="number" min="0" max="99" value="${n}" data-n="${esc(a.id)}">枚</label>
@@ -277,20 +339,35 @@
     FIELDS.forEach((f) => { v[f] = $("f_" + f).value.trim(); });
     $("formErr").textContent = "";
     $("saveBtn").disabled = true;
+    v.postalCode = fmtZip(v.postalCode);
+    const invalid = validate(v);
+    if (invalid) { $("formErr").textContent = invalid; $("saveBtn").disabled = false; return; }
+
+    const isNew = editing === "new";
+    const onServer = !isNew && serverList.some((a) => a.id === editing);
+    const existingPending = isNew ? null : pending.find((p) => displayId(p) === editing);
+    const done = () => { $("formBox").hidden = true; editing = null; rebuild(); render(); };
     try {
-      if (editing === "new") {
-        const { address } = await api("POST", "/api/addresses", v);
-        addresses.push(address);
-        copies[address.id] = 1;
-      } else {
+      if (onServer) {
         const { address } = await api("PUT", `/api/addresses/${encodeURIComponent(editing)}`, v);
-        addresses = addresses.map((a) => (a.id === address.id ? address : a));
+        setServerList(serverList.map((a) => (a.id === address.id ? address : a)));
+        if (existingPending) setPending(pending.filter((p) => p !== existingPending));
+      } else {
+        const { address } = await api("POST", "/api/addresses", v);
+        setServerList([...serverList, address]);
+        if (existingPending) setPending(pending.filter((p) => p !== existingPending));
+        copies[address.id] = isNew ? 1 : copies[editing] || 0;
+        if (!isNew) delete copies[editing];
       }
-      $("formBox").hidden = true;
-      editing = null;
-      render();
+      done();
     } catch (err) {
-      $("formErr").textContent = err.message;
+      if (!isOffline(err)) { $("formErr").textContent = err.message; return; }
+      // ドライブにつながらない: この端末に保存しておく
+      const entry = { ...v, id: existingPending?.id || "local-" + Date.now(), ...(onServer ? { serverId: editing } : {}) };
+      setPending(existingPending ? pending.map((p) => (p === existingPending ? entry : p)) : [...pending, entry]);
+      if (isNew) copies[entry.id] = 1;
+      offlineWarn();
+      done();
     } finally {
       $("saveBtn").disabled = false;
     }
@@ -322,12 +399,20 @@
         setTimeout(() => { if (t.isConnected) { delete t.dataset.confirm; t.textContent = "削除"; } }, 3000);
         return;
       }
+      const id = t.dataset.del;
+      const onServer = serverList.some((a) => a.id === id);
       try {
-        await api("DELETE", `/api/addresses/${encodeURIComponent(t.dataset.del)}`);
-        addresses = addresses.filter((a) => a.id !== t.dataset.del);
-        delete copies[t.dataset.del];
+        if (onServer) {
+          await api("DELETE", `/api/addresses/${encodeURIComponent(id)}`);
+          setServerList(serverList.filter((a) => a.id !== id));
+        }
+        setPending(pending.filter((p) => displayId(p) !== id));
+        delete copies[id];
+        rebuild();
         render();
-      } catch (err) { alert(err.message); }
+      } catch (err) {
+        showWarn("Googleドライブにつながらないため、ドライブに保存済みの宛先は削除できません。つながってからもう一度削除してください。");
+      }
     }
   });
   $("list").addEventListener("change", (e) => {
@@ -375,14 +460,16 @@
       $("senderName").textContent = sender.name || "差出人";
     } catch (e) { /* 差出人なしでも印刷はできる */ }
     try {
-      addresses = (await api("GET", "/api/addresses")).addresses;
+      setServerList((await api("GET", "/api/addresses")).addresses);
+      if (pending.length && !(await syncPending())) offlineWarn();
     } catch (e) {
-      $("loadWarn").hidden = false;
-      $("loadWarn").textContent = e.message + "\n時間をおいて開き直してください。";
+      offlineWarn();
     }
+    rebuild();
     render();
     prefillFromQuery();
   })();
+  rebuild();
   render();
 }
 </script>

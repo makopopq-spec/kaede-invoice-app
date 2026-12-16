@@ -215,11 +215,20 @@
     // 宛名ラベル用の宛先帳に登録済みの宛先を、お客様名・ご住所の入力に使えるようにする
     const addressBookSelect = document.getElementById("addressBook");
     let addressBook = [];
+    // 宛名ラベル画面が、ドライブにつながらないあいだにこの端末へ保存した宛先も選べるようにする
+    const readLocal = (k) => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch (e) { return []; } };
+    function withLocalPending(serverList) {
+      const pending = readLocal("labelAddressBook.pending");
+      const overrides = new Map(pending.filter((p) => p.serverId).map((p) => [p.serverId, p]));
+      return [...serverList.map((a) => overrides.get(a.id) || a), ...pending.filter((p) => !p.serverId)];
+    }
     fetch("/api/addresses")
       .then((res) => res.json())
+      .catch(() => ({ ok: false }))
       .then((data) => {
-        if (!data.ok || !data.addresses.length) return;
-        addressBook = data.addresses;
+        const list = withLocalPending(data.ok ? data.addresses : readLocal("labelAddressBook.cache"));
+        if (!list.length) return;
+        addressBook = list;
         addressBook.forEach((a, i) => {
           const option = document.createElement("option");
           option.value = String(i);
