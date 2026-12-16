@@ -7,6 +7,7 @@ const { renderHtml } = require("./lib/template");
 const { htmlToPdfBuffer } = require("./lib/pdf");
 const { generateAndUpload } = require("./lib/drive");
 const { getSettings, saveSettings } = require("./lib/settingsStore");
+const { listAddresses, createAddress, updateAddress, deleteAddress } = require("./lib/addressStore");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -138,6 +139,48 @@ app.post("/api/settings", async (req, res) => {
   } catch (e) {
     console.error(e);
     res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+// 宛名ラベル用の宛先帳
+app.get("/api/addresses", async (req, res) => {
+  try {
+    res.json({ ok: true, addresses: await listAddresses() });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ ok: false, error: "宛先帳を読み込めませんでした(Googleドライブ): " + e.message });
+  }
+});
+
+app.post("/api/addresses", async (req, res) => {
+  try {
+    const result = await createAddress(req.body);
+    if (result.error) return res.status(400).json({ ok: false, error: result.error });
+    res.json({ ok: true, address: result.address });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ ok: false, error: "保存に失敗しました(Googleドライブ): " + e.message });
+  }
+});
+
+app.put("/api/addresses/:id", async (req, res) => {
+  try {
+    const result = await updateAddress(req.params.id, req.body);
+    if (result.error) return res.status(result.notFound ? 404 : 400).json({ ok: false, error: result.error });
+    res.json({ ok: true, address: result.address });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ ok: false, error: "保存に失敗しました(Googleドライブ): " + e.message });
+  }
+});
+
+app.delete("/api/addresses/:id", async (req, res) => {
+  try {
+    await deleteAddress(req.params.id);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ ok: false, error: "削除に失敗しました(Googleドライブ): " + e.message });
   }
 });
 

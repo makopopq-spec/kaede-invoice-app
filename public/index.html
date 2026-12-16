@@ -43,6 +43,7 @@
 <body>
   <h1>楓Care taxi 請求書・見積書・領収書作成</h1>
   <a class="settings-link" href="/settings.html">⚙ 会社情報・振込先の設定</a>
+  <a class="settings-link" href="/labels.html" style="margin-left:12px">✉ 宛名ラベル印刷</a>
   <form id="invoice-form">
     <fieldset>
       <legend>種類</legend>
@@ -55,6 +56,12 @@
 
     <fieldset>
       <legend>宛先</legend>
+      <div id="addressBookGroup" style="display:none;">
+        <label>宛先帳から入力(任意)</label>
+        <select id="addressBook" style="width:100%;padding:10px;font-size:16px;border:1px solid #ccc;border-radius:6px;background:#fff;">
+          <option value="">選択してください</option>
+        </select>
+      </div>
       <label>お客様名(様は自動で付きます)</label>
       <input type="text" name="customerName" required placeholder="例: タカハシ マサコ">
       <label>ご住所(任意)</label>
@@ -205,6 +212,31 @@
     typeRadios.forEach((r) => r.addEventListener("change", syncLabel));
     syncLabel();
 
+    // 宛名ラベル用の宛先帳に登録済みの宛先を、お客様名・ご住所の入力に使えるようにする
+    const addressBookSelect = document.getElementById("addressBook");
+    let addressBook = [];
+    fetch("/api/addresses")
+      .then((res) => res.json())
+      .then((data) => {
+        if (!data.ok || !data.addresses.length) return;
+        addressBook = data.addresses;
+        addressBook.forEach((a, i) => {
+          const option = document.createElement("option");
+          option.value = String(i);
+          option.textContent = [a.companyName, a.department, a.name].filter(Boolean).join(" ");
+          addressBookSelect.appendChild(option);
+        });
+        document.getElementById("addressBookGroup").style.display = "";
+      })
+      .catch(() => {});
+    addressBookSelect.addEventListener("change", () => {
+      const a = addressBook[Number(addressBookSelect.value)];
+      if (!addressBookSelect.value || !a) return;
+      const form = document.getElementById("invoice-form");
+      form.customerName.value = a.name || [a.companyName, a.department].filter(Boolean).join(" ");
+      form.customerAddress.value = [a.postalCode ? "〒" + a.postalCode : "", a.address1, a.address2].filter(Boolean).join(" ");
+    });
+
     document.getElementById("invoice-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const statusEl = document.getElementById("status");
@@ -234,6 +266,12 @@
             (data.driveError ? `(${esc(data.driveError)})` : "") +
             `。上の「PDFを開く/ダウンロード」からPDFを開き、共有メニューの「ファイルに保存」などでご利用ください。</span>`;
         }
+        // 郵送用の宛名ラベルをこの宛先で作れるようにする
+        const labelParams = new URLSearchParams({
+          name: formData.get("customerName") || "",
+          address: formData.get("customerAddress") || "",
+        });
+        html += `<br><a href="/labels.html?${labelParams}">✉ この宛先で封筒用の宛名ラベルを作る</a>`;
         statusEl.innerHTML = html;
       } catch (err) {
         statusEl.textContent = "通信エラーが発生しました: " + err.message;

@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>宛名ラベル印刷 - 楓Care taxi</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Yu Gothic", sans-serif; margin: 0; background: #f6f6f4; color: #222; }
+  main { max-width: 1000px; margin: 0 auto; padding: 16px 16px 40px; }
+  h1 { font-size: 18px; margin: 4px 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  .back-link { display: inline-block; font-size: 13px; color: #666; margin-bottom: 12px; }
+  .lead { font-size: 13px; color: #555; margin: 0 0 12px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+  @media (max-width: 760px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  fieldset { border: 1px solid #ddd; border-radius: 8px; padding: 10px 12px; background: #fff; margin: 0 0 12px; min-width: 0; }
+  legend { font-size: 13px; color: #666; padding: 0 4px; }
+  label.f { display: block; font-size: 13px; color: #444; margin: 8px 0 4px; }
+  input[type=text], input[type=number], input[type=search], select {
+    width: 100%; padding: 10px; font-size: 16px; border: 1px solid #ccc; border-radius: 6px; background: #fff;
+  }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  @media (max-width: 480px) { .grid2 { grid-template-columns: 1fr; } }
+  button { font: inherit; cursor: pointer; }
+  .btn { padding: 10px 14px; font-size: 15px; border-radius: 8px; border: 1px solid #ccc; background: #fff; color: #333; }
+  .btn.main { background: #d98c1f; border-color: #d98c1f; color: #fff; font-weight: bold; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .zip-row { display: flex; gap: 8px; align-items: center; }
+  .zip-row input { flex: 0 1 160px; }
+  .err { color: #b94a1f; font-size: 13px; margin: 6px 0 0; white-space: pre-wrap; }
+  .warn { background: #fff4e0; border: 1px solid #e8c48a; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-bottom: 12px; }
+  #list { list-style: none; margin: 0; padding: 0; }
+  #list li { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-top: 1px solid #eee; }
+  #list li:first-child { border-top: 0; }
+  #list li.on { background: #fff6e8; }
+  #list input[type=checkbox] { width: 22px; height: 22px; flex: none; }
+  #list .who { flex: 1; min-width: 0; }
+  #list .who b { display: block; font-size: 15px; }
+  #list .who small { display: block; font-size: 12px; color: #777; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #list .copies { display: flex; align-items: center; gap: 4px; font-size: 13px; flex: none; }
+  #list .copies input { width: 56px; padding: 6px; text-align: right; }
+  #list .acts { display: flex; flex-direction: column; gap: 2px; flex: none; }
+  .link { border: 0; background: none; color: #2a62b8; padding: 2px 4px; font-size: 13px; }
+  .link.del { color: #b94a1f; }
+  .picker { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px; width: 160px; padding: 4px; border: 1px solid #ccc; border-radius: 6px; background: #fff; }
+  .picker button { aspect-ratio: 91 / 55; border: 0; border-radius: 3px; background: #fdeed6; font-size: 12px; padding: 0; }
+  .picker button.used { background: #e6e6e6; color: #aaa; text-decoration: line-through; }
+  .picker button.cur { background: #d98c1f; color: #fff; }
+  .chk { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin: 8px 0; }
+  .chk input { width: 18px; height: 18px; margin-top: 2px; flex: none; }
+  details summary { cursor: pointer; font-size: 14px; }
+  .hint { font-size: 12px; color: #888; margin: 4px 0; }
+  .sum { font-size: 14px; margin: 8px 0; }
+  #preview { background: #e4e4e0; padding: 16px 8px 32px; overflow-x: auto; }
+  #pages { display: flex; flex-direction: column; align-items: center; gap: 16px; zoom: .55; }
+  .sheet { position: relative; width: 210mm; height: 297mm; background: #fff; color: #111; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.25); flex: none;
+    font-family: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif; }
+  .cell { position: absolute; padding: 5mm 5mm 4mm 6mm; display: flex; flex-direction: column; overflow: hidden; }
+  .cell.bd { outline: .2mm dashed #999; outline-offset: -.1mm; }
+  .cell .body { flex: 1; display: flex; flex-direction: column; justify-content: center; padding-left: 3mm; }
+  .cell .nm { font-weight: 600; line-height: 1.3; }
+  .cell .hn { white-space: nowrap; }
+  .cell .snd { color: #444; border-top: .2mm solid #bbb; padding-top: .8mm; line-height: 1.3; }
+  .empty { font-size: 22px; color: #777; }
+  @media print {
+    @page { size: A4 portrait; margin: 0; }
+    html, body { margin: 0; padding: 0; background: #fff; }
+    main { display: none !important; }
+    #preview { padding: 0; background: #fff; overflow: visible; }
+    #pages { zoom: 1; display: block; }
+    .sheet { box-shadow: none; break-after: page; }
+    .sheet:last-child { break-after: auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <a class="back-link" href="/">← 請求書作成に戻る</a>
+  <h1>宛名ラベル印刷</h1>
+  <p class="lead">請求書などを郵送するときに封筒に貼る宛名シール(A4 10面・91×55mm)を印刷します。宛先にチェックを入れて枚数を選び、「印刷する」を押してください。</p>
+  <div class="warn" id="loadWarn" hidden></div>
+
+  <div class="layout">
+    <div>
+      <fieldset>
+        <legend>宛先帳</legend>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn main" id="add">＋ 宛先を追加</button>
+          <input type="search" id="search" placeholder="名前・住所で絞り込み" style="flex:1 1 160px">
+        </div>
+        <ul id="list" style="margin-top:8px"></ul>
+      </fieldset>
+
+      <fieldset id="formBox" hidden>
+        <legend id="formTitle">宛先を追加</legend>
+        <form id="form">
+          <label class="f">郵便番号</label>
+          <div class="zip-row">
+            <input type="text" id="f_postalCode" inputmode="numeric" placeholder="704-8172">
+            <button type="button" class="btn" id="zip">住所を検索</button>
+          </div>
+          <p class="err" id="zipMsg"></p>
+          <label class="f">住所(都道府県〜番地)</label>
+          <input type="text" id="f_address1" required>
+          <label class="f">建物名・部屋番号(任意)</label>
+          <input type="text" id="f_address2">
+          <div class="grid2">
+            <div><label class="f">会社・施設名(任意)</label><input type="text" id="f_companyName"></div>
+            <div><label class="f">部署名(任意)</label><input type="text" id="f_department"></div>
+          </div>
+          <div class="grid2">
+            <div><label class="f">お名前(個人宛・担当者名)</label><input type="text" id="f_name"></div>
+            <div><label class="f">敬称</label>
+              <select id="f_honorific">
+                <option value="auto">自動(お名前があれば様、なければ御中)</option>
+                <option>様</option><option>御中</option><option>殿</option><option value="none">なし</option>
+              </select>
+            </div>
+          </div>
+          <label class="f">メモ(ラベルには印字されません)</label>
+          <input type="text" id="f_note">
+          <p class="err" id="formErr"></p>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <button type="submit" class="btn main" id="saveBtn">保存</button>
+            <button type="button" class="btn" id="cancel">キャンセル</button>
+          </div>
+        </form>
+      </fieldset>
+    </div>
+
+    <div>
+      <fieldset>
+        <legend>印刷設定</legend>
+        <div style="font-size:14px">用紙: A4 10面(91×55mm・名刺サイズ)</div>
+        <label class="f">印刷を始める位置</label>
+        <p class="hint">途中まで使った用紙のときは、残っている最初のラベルを押してください。</p>
+        <div class="picker" id="picker"></div>
+        <label class="f" id="fsLabel">文字の大きさ(100%)</label>
+        <input type="range" id="fontScale" min="70" max="130" step="5" value="100" style="width:100%">
+        <label class="chk"><input type="checkbox" id="showSender"><span>差出人(<span id="senderName">楓Care taxi</span>)を下に小さく印字する</span></label>
+        <details>
+          <summary>位置がずれるときの調整</summary>
+          <p class="hint">普通紙に「枠線を表示」で試し刷りし、ラベル用紙と重ねて確認してください。印刷の倍率は100%(実際のサイズ)・余白なしにしてください。</p>
+          <label class="chk"><input type="checkbox" id="showBorder"><span>枠線を表示(試し刷り用)</span></label>
+          <div class="grid2" style="grid-template-columns:1fr 1fr">
+            <div><label class="f">左右(mm・+で右)</label><input type="number" step="0.5" id="offsetX" value="0"></div>
+            <div><label class="f">上下(mm・+で下)</label><input type="number" step="0.5" id="offsetY" value="0"></div>
+          </div>
+        </details>
+        <div class="sum" id="sum"></div>
+        <button type="button" class="btn main" id="print" style="width:100%;padding:12px">印刷する</button>
+      </fieldset>
+    </div>
+  </div>
+  <h2>印刷プレビュー</h2>
+</main>
+<div id="preview"><div id="pages"></div></div>
+
+<script>
+{
+  // A4 10面: 91×55mm を2列×5段、すき間なしで中央配置(左右14mm・上下11mm)
+  const L = { cols: 2, rows: 5, w: 91, h: 55, top: 11, left: 14, gx: 0, gy: 0 };
+  const PER = L.cols * L.rows;
+  const SETTINGS_KEY = "labelPrintSettings";
+  const FIELDS = ["postalCode", "address1", "address2", "companyName", "department", "name", "honorific", "note"];
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const fmtZip = (c) => { const d = String(c || "").replace(/[^0-9]/g, ""); return d.length === 7 ? d.slice(0, 3) + "-" + d.slice(3) : String(c || "").trim(); };
+
+  let addresses = [];
+  let copies = {}; // id → 枚数
+  let sender = null;
+  let editing = null; // "new" or id
+  let opt = { start: 0, fontScale: 100, showSender: false, showBorder: false, offsetX: 0, offsetY: 0 };
+  try { opt = { ...opt, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") }; } catch (e) {}
+  const saveOpt = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...opt, start: 0 })); } catch (e) {} };
+
+  const honor = (a) => a.honorific === "none" ? "" : a.honorific && a.honorific !== "auto" ? a.honorific : (a.name || "").trim() ? "様" : "御中";
+  function lines(a) {
+    const c = (a.companyName || "").trim(), d = (a.department || "").trim(), n = (a.name || "").trim();
+    if (n) return { org: [c, d].filter(Boolean), name: n };
+    if (d) return { org: [c].filter(Boolean), name: d };
+    return { org: [], name: c };
+  }
+  const disp = (a) => [a.companyName, a.department, a.name].filter(Boolean).join(" ");
+
+  async function api(method, url, body) {
+    const res = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    const data = await res.json().catch(() => ({ ok: false, error: "通信エラー" }));
+    if (!data.ok) throw new Error(data.error || "エラーが発生しました");
+    return data;
+  }
+
+  function renderList() {
+    const q = $("search").value.trim();
+    const shown = addresses.filter((a) => !q || [a.companyName, a.department, a.name, a.address1, a.note].some((v) => (v || "").includes(q)));
+    $("list").innerHTML = !addresses.length
+      ? '<li style="color:#777;font-size:14px">宛先はまだありません。「＋ 宛先を追加」から登録してください。</li>'
+      : shown.map((a) => {
+          const n = copies[a.id] || 0;
+          return `<li class="${n > 0 ? "on" : ""}">
+            <input type="checkbox" data-chk="${esc(a.id)}" ${n > 0 ? "checked" : ""} aria-label="印刷する">
+            <div class="who"><b>${esc(disp(a))}</b>
+              <small>${a.postalCode ? "〒" + esc(a.postalCode) + " " : ""}${esc(a.address1)} ${esc(a.address2)}</small>
+              ${a.note ? `<small>${esc(a.note)}</small>` : ""}</div>
+            <label class="copies"><input type="number" min="0" max="99" value="${n}" data-n="${esc(a.id)}">枚</label>
+            <div class="acts"><button type="button" class="link" data-ed="${esc(a.id)}">編集</button><button type="button" class="link del" data-del="${esc(a.id)}">削除</button></div>
+          </li>`;
+        }).join("");
+  }
+
+  function renderPicker() {
+    $("picker").innerHTML = Array.from({ length: PER }, (_, i) =>
+      `<button type="button" data-pos="${i}" class="${i < opt.start ? "used" : i === opt.start ? "cur" : ""}">${i + 1}</button>`).join("");
+  }
+
+  function cellHTML(i, a) {
+    const col = i % L.cols, row = Math.floor(i / L.cols);
+    const left = L.left + col * (L.w + L.gx) + (Number(opt.offsetX) || 0);
+    const top = L.top + row * (L.h + L.gy) + (Number(opt.offsetY) || 0);
+    const pos = `left:${left}mm;top:${top}mm;width:${L.w}mm;height:${L.h}mm`;
+    const cls = "cell" + (opt.showBorder ? " bd" : "");
+    if (!a) return `<div class="${cls}" style="${pos}"></div>`;
+    const k = opt.fontScale / 100, pt = (n) => (n * k).toFixed(2) + "pt";
+    const { org, name } = lines(a), h = honor(a), s = opt.showSender ? sender : null;
+    return `<div class="${cls}" style="${pos}">
+      <div style="font-size:${pt(11)};line-height:1.35">
+        ${a.postalCode ? `<div style="font-size:${pt(12)};margin-bottom:.5mm">〒${esc(fmtZip(a.postalCode))}</div>` : ""}
+        <div>${esc(a.address1)}</div>${a.address2 ? `<div style="padding-left:1em">${esc(a.address2)}</div>` : ""}
+      </div>
+      <div class="body">
+        ${org.map((o) => `<div style="font-size:${pt(12)};line-height:1.3">${esc(o)}</div>`).join("")}
+        <div class="nm" style="font-size:${pt(15.5)}">${esc(name)}${h ? `<span class="hn">　${esc(h)}</span>` : ""}</div>
+      </div>
+      ${s && s.name ? `<div class="snd" style="font-size:${pt(6.5)}">差出人:${s.postalCode ? " 〒" + esc(fmtZip(s.postalCode)) : ""} ${esc(s.address)} ${esc(s.name)}${s.tel ? " TEL " + esc(s.tel) : ""}</div>` : ""}
+    </div>`;
+  }
+
+  function renderPages() {
+    const labels = addresses.flatMap((a) => Array(Math.max(0, copies[a.id] || 0)).fill(a));
+    const slots = [...Array(opt.start).fill(null), ...labels];
+    const pages = [];
+    for (let i = 0; i < slots.length; i += PER) {
+      const p = slots.slice(i, i + PER);
+      while (p.length < PER) p.push(null);
+      pages.push(p);
+    }
+    if (!labels.length && opt.showBorder) pages.push(Array(PER).fill(null));
+    $("pages").innerHTML = pages.length
+      ? pages.map((p) => `<div class="sheet">${p.map((a, i) => cellHTML(i, a)).join("")}</div>`).join("")
+      : '<p class="empty">印刷する宛先にチェックを入れると、ここに表示されます。</p>';
+    $("sum").textContent = `ラベル ${labels.length} 枚 ・ 用紙 ${labels.length ? pages.length : 0} 枚`;
+    $("print").disabled = !labels.length && !opt.showBorder;
+  }
+
+  function render() { renderList(); renderPicker(); renderPages(); }
+
+  function openForm(a, prefill) {
+    editing = a ? a.id : "new";
+    $("formTitle").textContent = a ? "宛先を編集" : "宛先を追加";
+    const src = a || prefill || {};
+    FIELDS.forEach((f) => { $("f_" + f).value = src[f] || (f === "honorific" ? "auto" : ""); });
+    $("formErr").textContent = ""; $("zipMsg").textContent = "";
+    $("formBox").hidden = false;
+    $("formBox").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  $("add").onclick = () => openForm(null);
+  $("cancel").onclick = () => { $("formBox").hidden = true; editing = null; };
+  $("search").oninput = renderList;
+
+  $("form").onsubmit = async (e) => {
+    e.preventDefault();
+    const v = {};
+    FIELDS.forEach((f) => { v[f] = $("f_" + f).value.trim(); });
+    $("formErr").textContent = "";
+    $("saveBtn").disabled = true;
+    try {
+      if (editing === "new") {
+        const { address } = await api("POST", "/api/addresses", v);
+        addresses.push(address);
+        copies[address.id] = 1;
+      } else {
+        const { address } = await api("PUT", `/api/addresses/${encodeURIComponent(editing)}`, v);
+        addresses = addresses.map((a) => (a.id === address.id ? address : a));
+      }
+      $("formBox").hidden = true;
+      editing = null;
+      render();
+    } catch (err) {
+      $("formErr").textContent = err.message;
+    } finally {
+      $("saveBtn").disabled = false;
+    }
+  };
+
+  $("zip").onclick = async () => {
+    $("zipMsg").textContent = "";
+    const d = $("f_postalCode").value.replace(/[^0-9]/g, "");
+    if (d.length !== 7) { $("zipMsg").textContent = "郵便番号は7桁で入力してください。"; return; }
+    try {
+      const j = await (await fetch("https://zipcloud.ibsnet.co.jp/api/search?zipcode=" + d)).json();
+      if (j.status !== 200 || !j.results) { $("zipMsg").textContent = "該当する住所が見つかりませんでした。"; return; }
+      const r = j.results[0];
+      $("f_address1").value = r.address1 + r.address2 + r.address3;
+      $("f_postalCode").value = fmtZip(d);
+      $("f_address1").focus();
+    } catch (err) {
+      $("zipMsg").textContent = "住所の検索に失敗しました。手で入力してください。";
+    }
+  };
+
+  $("list").addEventListener("click", async (e) => {
+    const t = e.target;
+    if (t.dataset.ed) openForm(addresses.find((a) => a.id === t.dataset.ed));
+    if (t.dataset.del) {
+      // confirm() はiPhoneのホーム画面アプリで出ないことがあるため、2回押しで削除する
+      if (!t.dataset.confirm) {
+        t.dataset.confirm = "1"; t.textContent = "本当に削除";
+        setTimeout(() => { if (t.isConnected) { delete t.dataset.confirm; t.textContent = "削除"; } }, 3000);
+        return;
+      }
+      try {
+        await api("DELETE", `/api/addresses/${encodeURIComponent(t.dataset.del)}`);
+        addresses = addresses.filter((a) => a.id !== t.dataset.del);
+        delete copies[t.dataset.del];
+        render();
+      } catch (err) { alert(err.message); }
+    }
+  });
+  $("list").addEventListener("change", (e) => {
+    const t = e.target, id = t.dataset.chk || t.dataset.n;
+    if (!id) return;
+    if (t.dataset.chk) copies[id] = t.checked ? Math.max(1, copies[id] || 0) : 0;
+    else copies[id] = Math.max(0, Math.min(99, parseInt(t.value, 10) || 0));
+    render();
+  });
+
+  $("picker").onclick = (e) => { const p = e.target.dataset.pos; if (p !== undefined) { opt.start = Number(p); render(); } };
+  $("fontScale").oninput = (e) => { opt.fontScale = Number(e.target.value); $("fsLabel").textContent = `文字の大きさ(${opt.fontScale}%)`; saveOpt(); renderPages(); };
+  ["showSender", "showBorder"].forEach((k) => { $(k).onchange = (e) => { opt[k] = e.target.checked; saveOpt(); renderPages(); }; });
+  $("offsetX").oninput = (e) => { opt.offsetX = Number(e.target.value) || 0; saveOpt(); renderPages(); };
+  $("offsetY").oninput = (e) => { opt.offsetY = Number(e.target.value) || 0; saveOpt(); renderPages(); };
+  $("print").onclick = () => window.print();
+
+  $("fontScale").value = opt.fontScale; $("fsLabel").textContent = `文字の大きさ(${opt.fontScale}%)`;
+  $("showSender").checked = opt.showSender; $("showBorder").checked = opt.showBorder;
+  $("offsetX").value = opt.offsetX; $("offsetY").value = opt.offsetY;
+
+  // 請求書作成画面から「この宛先でラベルを作る」で来た場合: ?name=...&address=...
+  function prefillFromQuery() {
+    const q = new URLSearchParams(location.search);
+    const name = (q.get("name") || "").trim();
+    if (!name) return;
+    let address = (q.get("address") || "").trim();
+    let postalCode = "";
+    const m = address.match(/^〒?\s*(\d{3})-?(\d{4})\s*/);
+    if (m) { postalCode = m[1] + "-" + m[2]; address = address.slice(m[0].length); }
+    history.replaceState(null, "", location.pathname);
+    const same = addresses.find((a) => (a.name || "").trim() === name && !a.companyName);
+    if (same) {
+      copies[same.id] = Math.max(1, copies[same.id] || 0);
+      render();
+      return;
+    }
+    openForm(null, { name, address1: address, postalCode, honorific: "auto" });
+  }
+
+  (async () => {
+    try {
+      const { settings } = await api("GET", "/api/settings");
+      sender = settings.company;
+      $("senderName").textContent = sender.name || "差出人";
+    } catch (e) { /* 差出人なしでも印刷はできる */ }
+    try {
+      addresses = (await api("GET", "/api/addresses")).addresses;
+    } catch (e) {
+      $("loadWarn").hidden = false;
+      $("loadWarn").textContent = e.message + "\n時間をおいて開き直してください。";
+    }
+    render();
+    prefillFromQuery();
+  })();
+  render();
+}
+</script>
+</body>
+</html>
