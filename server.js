@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const express = require("express");
 const basicAuth = require("express-basic-auth");
 const { renderHtml } = require("./lib/template");
+const { renderThankyouHtml, THANKYOU_FONT_FILES } = require("./lib/thankyouTemplate");
 const { htmlToPdfBuffer } = require("./lib/pdf");
 const { generateAndUpload } = require("./lib/drive");
 const { getSettings, saveSettings } = require("./lib/settingsStore");
@@ -186,6 +187,33 @@ app.delete("/api/addresses/:id", async (req, res) => {
   } catch (e) {
     console.error(e);
     res.status(500).json({ ok: false, error: "削除に失敗しました(Googleドライブ): " + e.message });
+  }
+});
+
+// お礼状: 画面のプレビュー用HTML(フォント・ロゴはURLで読み込む)
+app.get("/fonts/:file", (req, res) => {
+  if (!Object.values(THANKYOU_FONT_FILES).includes(req.params.file)) return res.status(404).end();
+  res.setHeader("Cache-Control", "public, max-age=604800");
+  res.sendFile(path.join(__dirname, "assets", "fonts", req.params.file));
+});
+
+app.get("/thankyou/preview", async (req, res) => {
+  const settings = await getSettings();
+  res.type("html").send(renderThankyouHtml(req.query, settings, { mode: "preview" }));
+});
+
+// お礼状: A4横のPDFを作る。スマホのブラウザ印刷はA4横の指定が効かず崩れるため、
+// サーバーでPDFにしてから印刷してもらう。
+app.post("/thankyou/pdf", async (req, res) => {
+  try {
+    const settings = await getSettings();
+    const html = renderThankyouHtml(req.body || {}, settings, { mode: "pdf" });
+    const pdfBuffer = await htmlToPdfBuffer(html, { landscape: true, preferCSSPageSize: true });
+    const pdfId = cachePdf("お礼状.pdf", pdfBuffer);
+    res.json({ ok: true, pdfUrl: `/pdf/${pdfId}` });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ ok: false, error: e.message });
   }
 });
 
