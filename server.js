@@ -24,6 +24,11 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.json({ limit: "6mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
+// お礼状などの印刷ページで使う既定のロゴ(assets/はstaticで公開していないため個別に返す)
+app.get("/logo.png", (req, res) => {
+  res.sendFile(path.join(__dirname, "assets", "logo.png"));
+});
+
 // PDFはディスクに残さず、短時間だけメモリに保持してiPhoneからのダウンロードに使う。
 const pdfCache = new Map();
 const PDF_TTL_MS = 15 * 60 * 1000;

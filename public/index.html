@@ -44,6 +44,7 @@
   <h1>楓Care taxi 請求書・見積書・領収書作成</h1>
   <a class="settings-link" href="/settings.html">⚙ 会社情報・振込先の設定</a>
   <a class="settings-link" href="/labels.html" style="margin-left:12px">✉ 宛名ラベル印刷</a>
+  <a class="settings-link" href="/thankyou.html" style="margin-left:12px">💌 お礼状印刷</a>
   <form id="invoice-form">
     <fieldset>
       <legend>種類</legend>
@@ -281,6 +282,7 @@
           address: formData.get("customerAddress") || "",
         });
         html += `<br><a href="/labels.html?${labelParams}">✉ この宛先で封筒用の宛名ラベルを作る</a>`;
+        html += `<br><a href="/thankyou.html">💌 同封するお礼状を印刷する</a>`;
         statusEl.innerHTML = html;
       } catch (err) {
         statusEl.textContent = "通信エラーが発生しました: " + err.message;
